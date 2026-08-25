@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.scripts]
-rag-app = "rag_app:main"
+rag-app = "rag_app.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]
@@ -31,7 +31,7 @@ dev = [
 ]
 
 [tool.uv]
-package = false
+package = true
 
 [tool.ruff]
 line-length = 100

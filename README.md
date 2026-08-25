@@ -17,7 +17,7 @@ GOOGLE_API_KEY=your_api_key_here
 ## Run
 
 ```bash
-uv run rag_app.py
+uv run rag-app
 ```
 
 The chatbot will load the employee handbook PDF and create a vector database. Then ask questions in the terminal.
