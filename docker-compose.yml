@@ -1,0 +1,19 @@
+services:
+  db:
+    # Use the official pgvector image (using pg16 as it's the current highly stable standard)
+    image: pgvector/pgvector:pg16
+    container_name: my_postgres_db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: mydb
+    volumes:
+      # Fixed standard Postgres data path
+      - pg_data:/var/lib/postgresql/data
+      # Mount the init script to automatically create the vector extension on first boot
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+
+volumes:
+  pg_data:
