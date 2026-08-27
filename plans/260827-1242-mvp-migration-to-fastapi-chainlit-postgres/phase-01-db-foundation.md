@@ -61,8 +61,10 @@ Two independent groups in one database (the "all-in-one" premise of `docs/system
 
 `users`, `threads`, `steps`, `elements`, `feedbacks`. Chainlit's `SQLAlchemyDataLayer` executes SQL
 against these exact names with **camelCase, quoted column identifiers** (`createdAt`, `threadId`,
-`userIdentifier`, `parentId`, `forId`, `chainlitKey`, `objectKey`, `showInput`, `defaultOpen`,
-`waitForAnswer`, `isError`). Declare them with explicit column names:
+`userIdentifier`, `userId`, `parentId`, `forId`, `chainlitKey`, `objectKey`, `showInput`,
+`waitForAnswer`, `isError`). Verified verbatim against
+`chainlit/data/sql_alchemy.py` (Validation Session 1) — all five table names and every identifier
+above appear in its raw SQL. Declare them with explicit column names:
 
 ```python
 created_at: Mapped[str] = mapped_column("createdAt", Text)
@@ -130,12 +132,15 @@ a mocked DB would prove nothing.
    re-testing, otherwise the mount is ignored and the bug looks fixed when it is not.
 
 3. **Add config values** to `src/rag_app/config.py`, following the file's existing style (module-level
-   constants after the `load_dotenv()` call at line 6):
+   constants after the `load_dotenv()` call at line 6). The file currently imports only
+   `from dotenv import load_dotenv` — `import os` must be added or `os.getenv` raises `NameError`:
    ```python
+   import os  # add — not currently imported in config.py
+
    DATABASE_URL = os.getenv(
        "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/mydb"
    )
-   EMBEDDING_DIM = 3072  # PROVISIONAL — must be confirmed by Step 5 before Step 6
+   EMBEDDING_DIM = 3072  # measured 2026-08-27 against live gemini-embedding-001 (Validation Session 1)
    ```
    Credentials/port/db-name come from `docker-compose.yml:9-11` and `:6-7`. The `+asyncpg` driver
    prefix is mandatory — both SQLAlchemy's async engine and Chainlit's data layer (Phase 4) require it.
@@ -153,21 +158,28 @@ a mocked DB would prove nothing.
    - `class Base(DeclarativeBase)` lives in `models.py`, not here, to avoid an import cycle
      (`alembic/env.py` imports `models` for metadata and `database` for the URL).
 
-5. **Measure the embedding dimension before generating any migration.** Run a throwaway script (do not
-   commit it):
+5. **Confirm the embedding dimension — already measured, re-verify only if the model changes.**
+   Validation Session 1 (2026-08-27) ran this probe against the live API and got **3072**:
    ```python
    from rag_app.vectorstore import build_embeddings
    print(len(build_embeddings().embed_query("dimension probe")))
    ```
-   Set `EMBEDDING_DIM` in `config.py` to the printed value. Record the number in this phase's notes.
-   If it exceeds 2000, flag it: pgvector cannot build an HNSW/IVFFlat index on a `vector` column above
-   2000 dimensions, which constrains Phase 3's scaling path (see plan.md Unresolved Q#2). This does not
-   block the MVP — Phase 3 uses exact search by design (plan.md AD-2) — but the number must be a
-   conscious choice, not a default.
+   `EMBEDDING_DIM = 3072` is a confirmed value, not a guess. Full 3072 was chosen deliberately
+   (Validation Session 1, Q1) for retrieval quality; storage is ~12KB/row, negligible for one PDF.
+   Re-run the probe only if `EMBEDDING_MODEL` changes.
+
+   3072 exceeds pgvector's 2000-dimension cap for indexing a plain `vector` column, but this
+   **forecloses nothing**: an HNSW index on >2000 dims is built through a `halfvec` expression cast
+   with no column-type change —
+   `CREATE INDEX ON documents USING hnsw ((embedding::halfvec(3072)) halfvec_vector_cosine_ops)`
+   (pgvector README, "What if I want to index vectors with more than 2,000 dimensions?"). The MVP
+   still uses exact search by design (plan.md AD-2); this is simply the documented upgrade path when
+   the corpus outgrows a sequential scan.
 
 6. **Create `src/rag_app/models.py`** per the Architecture section: `Base`, `Document` (vector table,
-   `Vector(EMBEDDING_DIM)`), and `User`/`Thread`/`Step`/`Element`/`Feedback` with explicit camelCase
-   column names and `__tablename__` values `users`/`threads`/`steps`/`elements`/`feedbacks`. Chainlit
+   `Vector(EMBEDDING_DIM)` = `Vector(3072)`), and `User`/`Thread`/`Step`/`Element`/`Feedback` with
+   explicit camelCase column names and `__tablename__` values
+   `users`/`threads`/`steps`/`elements`/`feedbacks`. Chainlit
    uses UUID primary keys and TEXT timestamps for its tables — mirror its types exactly rather than
    "improving" them to native `TIMESTAMP`; its data layer writes ISO strings.
    Name the ORM class `Document` per the roadmap, but establish the import convention now, since
@@ -219,7 +231,8 @@ on an empty database completes without error.
 
 - [ ] `uv sync` resolves with all new deps; `uv.lock` committed
 - [ ] `docker compose down -v && docker compose up -d` yields a container where `\dx` lists `vector`
-- [ ] `EMBEDDING_DIM` in `config.py` equals the measured live output length of `gemini-embedding-001`
+- [ ] `EMBEDDING_DIM = 3072` in `config.py` (confirmed measurement, Validation Session 1)
+- [ ] `config.py` imports `os` — required by the new `DATABASE_URL` lookup
 - [ ] `alembic upgrade head` creates `documents` + the five Chainlit tables on an empty DB
 - [ ] `alembic downgrade base` drops them cleanly
 - [ ] `uv run pytest tests/test_database.py` — all tests pass
@@ -230,8 +243,8 @@ on an empty database completes without error.
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| Wrong `EMBEDDING_DIM` bakes into the migration | Med | **High** | Step 5 measures before Step 6; `test_wrong_dimension_rejected` catches later drift. If wrong after data exists: new migration altering the column type + full re-ingest (cheap — one PDF) |
-| Chainlit column names don't match what its data layer queries | Med | **High** | `test_chainlit_tables_exist` asserts identifiers; true verification is Phase 4's resume E2E. If mismatched, fix in `models.py` + a follow-up migration, not by editing Chainlit |
+| Wrong `EMBEDDING_DIM` bakes into the migration | ~~Med~~ **Low** | **High** | Largely retired: 3072 measured live in Validation Session 1. Residual risk is a later `EMBEDDING_MODEL` change; `test_wrong_dimension_rejected` catches that drift. If wrong after data exists: new migration altering the column type + full re-ingest (cheap — one PDF) |
+| Chainlit column names don't match what its data layer queries | ~~Med~~ **Low** | **High** | Downgraded: identifiers verified verbatim against `chainlit/data/sql_alchemy.py` in Validation Session 1. Residual risk is a Chainlit version upgrade changing its schema. `test_chainlit_tables_exist` asserts identifiers; true verification is Phase 4's resume E2E. If mismatched, fix in `models.py` + a follow-up migration, not by editing Chainlit |
 | `chainlit` conflicts with the pinned `langchain*` stack | Med | Med | Step 1 does one resolver pass before any code; on conflict stop and report rather than downgrading langchain silently |
 | Alembic autogenerate omits the `Vector` import / emits a broken type | Med | Med | Step 7 mandates reviewing the generated file before `upgrade` |
 | Forgetting `docker compose down -v` makes the `init.sql` fix look verified when it isn't | High | Low | Called out explicitly in Step 2's verification |

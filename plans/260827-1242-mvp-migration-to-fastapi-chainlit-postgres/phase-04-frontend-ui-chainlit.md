@@ -25,9 +25,12 @@ covered; the resume behavior spans a browser session and is verified by hand.
 ## Requirements
 
 - [ ] `chainlit run chainlit_app.py` serves a working chat UI
+- [ ] A single-user password login is registered and `CHAINLIT_AUTH_SECRET` is set (AD-5 — prerequisite
+      for every history/resume requirement below)
 - [ ] Asking a question in the UI returns an answer sourced from pgvector, via the FastAPI `/chat` route
 - [ ] A PDF attached in the chat is ingested through `/ingest`
 - [ ] Threads and messages are written to the `threads`/`steps` tables from Phase 1
+- [ ] The thread history sidebar lists prior threads (returns 401 without AD-5's login)
 - [ ] `@cl.on_chat_resume` restores a prior thread's message history after a browser refresh
 - [ ] `cli.py` no longer owns the RAG pipeline; it calls the same service `/chat` uses
 - [ ] `README.md` documents the new run sequence (compose → alembic → uvicorn → chainlit)
@@ -68,6 +71,34 @@ logs a warning rather than failing.
 `@cl.on_chat_resume(thread)` then only needs to rebuild in-session state; Chainlit renders the stored
 `steps` rows itself.
 
+### Authentication is mandatory for resume — not optional (plan.md AD-5)
+
+**The data layer alone is not sufficient.** Registering it makes Chainlit *write* threads and steps,
+but *reading* them back is gated on an authenticated user. Verified in Chainlit source during
+Validation Session 1:
+
+- `chainlit/auth.py:86-88` — `get_current_user()` returns `None` when `require_login()` is false.
+- `chainlit/server.py` — `POST /project/threads` (history sidebar) and `GET /project/thread/{thread_id}`
+  (opening a thread) both `raise HTTPException(status_code=401, detail="Unauthorized")` on a null user.
+
+Without a login, the E2E gate below (steps 6-7) returns 401 and this phase cannot pass. Register a
+single-user password callback:
+
+```python
+@cl.password_auth_callback
+def auth(username: str, password: str) -> cl.User | None:
+    if (username, password) == (config.APP_USERNAME, config.APP_PASSWORD):
+        return cl.User(identifier=username)
+    return None
+```
+
+Also set **`CHAINLIT_AUTH_SECRET`** — `ensure_jwt_secret()` raises at startup when `require_login()`
+is true and no secret is present. Generate with `chainlit create-secret`.
+
+Scope note: this is a login gate, not multi-tenancy. No registration, no OAuth, no RLS, and vector
+search is not filtered per user. `cl.User(identifier=...)` is what populates the `users` table and
+becomes `userIdentifier` on threads.
+
 ### Data flow (implements `docs/data-flow.md` steps A-K)
 
 ```text
@@ -106,8 +137,8 @@ the Chroma version allowed is given up. That is the substance of Unresolved Q#3.
 **Modify**
 - `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/cli.py` — full rewrite as debug client
 - `/home/luc/orca/workspaces/my-rag-project/puffin/README.md` — new run sequence + prerequisites
-- `/home/luc/orca/workspaces/my-rag-project/puffin/env.example` — add `API_BASE_URL=http://localhost:8001`
-- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/config.py` — add `API_BASE_URL`
+- `/home/luc/orca/workspaces/my-rag-project/puffin/env.example` — add `API_BASE_URL=http://localhost:8001`, plus key names only for `APP_USERNAME`, `APP_PASSWORD`, `CHAINLIT_AUTH_SECRET` (AD-5). No values.
+- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/config.py` — add `API_BASE_URL`, `APP_USERNAME`, `APP_PASSWORD`
 - `/home/luc/orca/workspaces/my-rag-project/puffin/.gitignore` — add `.chainlit/translations/`, `.files/`
 - `/home/luc/orca/workspaces/my-rag-project/puffin/pyproject.toml` — remove `chromadb`, `langchain-chroma` (gated on Q#3)
 
@@ -142,6 +173,12 @@ the Chroma version allowed is given up. That is the substance of Unresolved Q#3.
 6. **Register the data layer** with `@cl.data_layer` returning
    `SQLAlchemyDataLayer(conninfo=config.DATABASE_URL)` as per Architecture above.
 
+6b. **Register the single-user password auth callback and set `CHAINLIT_AUTH_SECRET`** (plan.md AD-5).
+   Without this the sidebar and resume return 401 and Step 7 / the E2E gate cannot pass — do this
+   before attempting resume, not after debugging a 401. Add `APP_USERNAME` / `APP_PASSWORD` to
+   `config.py` and `env.example` (names only, no values committed); generate the secret with
+   `chainlit create-secret` and keep it in the local `.env` only.
+
 7. **Implement `@cl.on_chat_resume(thread)`.** Chainlit re-renders stored steps automatically; this
    handler restores any per-session state the app keeps (for the MVP that is minimal — log the resumed
    `thread["id"]` and re-send nothing). Keep it genuinely small; do not re-replay messages manually or
@@ -169,8 +206,11 @@ the Chroma version allowed is given up. That is the substance of Unresolved Q#3.
     uv run uvicorn rag_app.api:app --port 8001   # terminal 1
     uv run chainlit run chainlit_app.py          # terminal 2
     ```
-    Document both required env vars (`GOOGLE_API_KEY`, `DATABASE_URL`) and note `uv run rag-app` as the
-    optional debug CLI.
+    Document all required env vars — `GOOGLE_API_KEY`, `DATABASE_URL`, `APP_USERNAME`, `APP_PASSWORD`,
+    `CHAINLIT_AUTH_SECRET` (generated by `chainlit create-secret`) — and note `uv run rag-app` as the
+    optional debug CLI. State that a login is required and why (AD-5: Chainlit gates thread history
+    behind an authenticated user), so a future reader does not "simplify" the auth away and silently
+    break resume.
 
 ## Tests
 
@@ -184,8 +224,10 @@ plain async functions and can be called directly; do not try to drive the websoc
 | `test_on_message_handles_backend_error` | on a 500/connection error, a readable error message is sent and no exception escapes |
 | `test_pdf_attachment_posts_to_ingest` | a PDF element triggers a multipart POST to `/ingest` |
 | `test_non_pdf_attachment_rejected` | a `.txt` attachment gets a rejection message, no HTTP call |
-| `test_data_layer_uses_asyncpg_conninfo` | the configured `conninfo` starts with `postgresql+asyncpg://` — the single most common `on_chat_resume` breakage |
+| `test_data_layer_uses_asyncpg_conninfo` | the configured `conninfo` starts with `postgresql+asyncpg://` — a common `on_chat_resume` breakage |
 | `test_on_chat_resume_is_registered` | the resume handler exists and accepts a thread dict without raising |
+| `test_auth_callback_registered` | `chainlit.config.code.password_auth_callback is not None` — i.e. `require_login()` is true, without which the history endpoints 401 (AD-5) |
+| `test_auth_accepts_valid_and_rejects_invalid` | the callback returns a `cl.User` for the configured credential and `None` for a wrong password |
 
 `tests/test_database.py` (Phase 1) already asserts the five Chainlit tables and camelCase columns
 exist; re-run it here as the schema-contract regression.
@@ -197,6 +239,8 @@ Regression: `uv run pytest tests/` — all four suites green.
 Run against a clean database (`docker compose down -v && docker compose up -d && alembic upgrade head`):
 
 1. Start uvicorn (:8001) and chainlit (:8000).
+1b. Log in with the AD-5 credential. If no login screen appears, `require_login()` is false — the
+   auth callback did not register, and steps 6-7 will 401. Fix before continuing.
 2. Open the UI; attach `TechCorp_Official_Employee_Handbook.pdf`; confirm a chunk count is reported.
 3. Ask a question whose answer is in the handbook; confirm the answer is grounded (not "I don't know").
 4. Ask a second question; confirm both exchanges are visible.
@@ -212,6 +256,8 @@ Record the outcome of steps 7 and 9 in the plan's completion note.
 ## Success Criteria
 
 - [ ] `uv run pytest tests/` — all four phases' suites pass
+- [ ] `require_login()` is true: password callback registered and `CHAINLIT_AUTH_SECRET` set (AD-5)
+- [ ] No credentials committed — `APP_PASSWORD` / `CHAINLIT_AUTH_SECRET` live only in the git-ignored `.env`; `env.example` carries key names with empty values
 - [ ] Manual E2E steps 1-9 complete, with step 7 (resume with intact history, no duplicates) verified
 - [ ] `steps` and `threads` tables contain rows after a UI conversation
 - [ ] README's run sequence works verbatim on a clean clone + clean volume
@@ -224,7 +270,9 @@ Record the outcome of steps 7 and 9 in the plan's completion note.
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| Chainlit's data layer rejects the Alembic-owned schema (column name/type mismatch) | Med | **High** | Step 8 verifies after the very first message, before the rest of the phase is built on it; fix via `models.py` + migration. Phase 1's `test_chainlit_tables_exist` is the early warning |
+| Chainlit's data layer rejects the Alembic-owned schema (column name/type mismatch) | ~~Med~~ Low | **High** | Downgraded — table and column identifiers verified against `chainlit/data/sql_alchemy.py` in Validation Session 1. Step 8 still verifies after the very first message; fix via `models.py` + migration. Phase 1's `test_chainlit_tables_exist` is the early warning |
+| Auth callback omitted → history/resume 401 despite rows existing in Postgres | ~~High~~ Low | **High** | **Was an unrecognized plan defect until Validation Session 1.** Now Step 6b, a requirement, a success criterion, E2E step 1b, and two tests. Symptom to watch: threads/steps rows exist but the sidebar is empty |
+| `CHAINLIT_AUTH_SECRET` missing → Chainlit refuses to start once auth is registered | Med | Med | `ensure_jwt_secret()` fails loudly at startup, not silently; generate via `chainlit create-secret` (Step 6b) |
 | `on_chat_resume` renders duplicated messages | Med | Med | Keep the handler minimal (Step 7) — the common cause is manually re-sending stored steps |
 | Port collision: Chainlit and uvicorn both default to 8000 | High | Low | Fixed `--port 8001` for FastAPI, documented in README; deterministic ports, no auto-increment |
 | Two-process topology confuses first-run users ("backend unavailable") | High | Low | Explicit error message in Step 4 + README ordering |

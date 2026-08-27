@@ -34,8 +34,10 @@ Exactly one function is retired:
 Net: `vectorstore.py` shrinks to just `build_embeddings()`, and `chain.py` loses one function and
 gains a simpler one.
 
-**Precondition:** confirm `LLM_MODEL = "gemini-3.5-flash"` (`src/rag_app/config.py:23`) is a real,
-working model id before starting — see plan.md Unresolved Q#1. Step 1 below is the gate.
+**Precondition:** `LLM_MODEL = "gemini-3.5-flash"` (`src/rag_app/config.py:23`) was **verified working**
+by a live smoke call in Validation Session 1 — plan.md Q#1 is resolved, and the constant carries
+forward unchanged. Step 1 below is retained as a cheap pre-flight regression check (it proves the API
+key and model still work *before* new retrieval code can be blamed), not as an open question.
 
 ## Requirements
 
@@ -86,6 +88,12 @@ Per plan.md AD-2, no HNSW/IVFFlat index is created. Exact sequential scan over a
 correct and fast. Recorded here so a future reader knows this was decided, not forgotten. The follow-up
 trigger is stated in the Risk table below.
 
+The 3072-dimension embedding does **not** block a future index. pgvector caps plain `vector`-column
+indexes at 2000 dimensions, but its documented workaround is a `halfvec` expression index that needs
+no column-type change and no re-ingest:
+`CREATE INDEX ON documents USING hnsw ((embedding::halfvec(3072)) halfvec_vector_cosine_ops)`.
+(Corrected in Validation Session 1 — an earlier draft wrongly called 3072 a dead end for ANN.)
+
 ### Module layout
 
 - `src/rag_app/retrieval.py` — new. `search_similar(question, session, k)` and
@@ -113,10 +121,10 @@ trigger is stated in the Risk table below.
 
 ## Implementation Steps
 
-1. **Gate: confirm the LLM model id works.** Before writing anything, run the existing CLI
-   (`uv run rag-app`) and ask one question. If `LLM_MODEL = "gemini-3.5-flash"` (`config.py:23`) is
-   invalid, this surfaces now as an API error rather than being blamed on the new retrieval code.
-   If it fails, **stop and report** — do not guess a replacement id (plan.md Unresolved Q#1).
+1. **Pre-flight: re-confirm the LLM path still works.** Before writing anything, run the existing CLI
+   (`uv run rag-app`) and ask one question. `gemini-3.5-flash` was verified working in Validation
+   Session 1, so this is a regression check on the API key and model availability, not a model-id
+   investigation. If it now fails, **stop and report** — do not guess a replacement id.
 
 2. **Create `src/rag_app/retrieval.py`.**
    - `async def search_similar(question, session, k=RETRIEVER_K) -> list[LCDocument]`:
@@ -192,10 +200,10 @@ Regression: `uv run pytest tests/` — Phase 1 and 2 suites still green.
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| `LLM_MODEL` is invalid and blocks the phase | Med | High | Step 1 gate before any code; escalate rather than guess (Unresolved Q#1) |
+| ~~`LLM_MODEL` is invalid and blocks the phase~~ | ~~Med~~ Low | High | **Largely retired** — verified working by live smoke call (Validation Session 1). Residual: key revocation or model deprecation, caught by Step 1's pre-flight before any code is written |
 | Retrieval quality regresses vs. Chroma | Low | High | Both use cosine; Step 7 A/B-compares one real question. If worse, check distance operator (`<=>` not `<->`) before touching chunking |
 | Trimming `vectorstore.py`/`chain.py` breaks an unnoticed caller | Med | Med | Step 4 greps all references first; `ruff` F401 + full test run catch the rest. Known callers: `cli.py:7,15-16` only |
-| Sequential scan becomes slow as the corpus grows | Low (MVP) | Med | Accepted (AD-2). Trigger for revisit: `/chat` p95 > 500 ms or > ~5k rows. Then add HNSW — but note pgvector's 2000-dim index cap interacts with Unresolved Q#2 |
+| Sequential scan becomes slow as the corpus grows | Low (MVP) | Med | Accepted (AD-2). Trigger for revisit: `/chat` p95 > 500 ms or > ~5k rows. The upgrade path is confirmed available despite the 3072-dim embedding: `CREATE INDEX ON documents USING hnsw ((embedding::halfvec(3072)) halfvec_vector_cosine_ops)` — a `halfvec` expression index, no column-type change, no re-ingest |
 | Query embedding computed with different settings than ingest embeddings | Low | High | Both go through the single `build_embeddings()`; `test_no_chroma_import` plus shared module scope prevent a second config path |
 | Mocked LLM tests pass while the real prompt is malformed | Med | Med | `test_prompt_matches_existing_template` asserts real template text; Step 7 is an unmocked required check |
 | Async LLM call (`ainvoke`) behaves differently from the CLI's `invoke` | Low | Med | `extract_answer` handles both response shapes; covered by `test_extract_answer_list_content` and Step 7 |
