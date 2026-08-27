@@ -61,8 +61,8 @@ migrate — the Chroma store is a derived cache of one PDF and is simply re-inge
 
 | # | Phase | Depends on | Effort | Status |
 |---|-------|------------|--------|--------|
-| 1 | [Phase 1: DB Foundation](./phase-01-db-foundation.md) | — | 4h | Pending |
-| 2 | [Phase 2: Ingestion Pipeline](./phase-02-ingestion-pipeline.md) | 1 | 3h | Pending |
+| 1 | [Phase 1: DB Foundation](./phase-01-db-foundation.md) | — | 4h | Done |
+| 2 | [Phase 2: Ingestion Pipeline](./phase-02-ingestion-pipeline.md) | 1 | 3h | Done |
 | 3 | [Phase 3: Retrieval and LLM](./phase-03-retrieval-and-llm.md) | 2 | 3h | Pending |
 | 4 | [Phase 4: Frontend UI (Chainlit)](./phase-04-frontend-ui-chainlit.md) | 3 | 4h | Pending |
 

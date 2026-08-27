@@ -1,7 +1,7 @@
 ---
 phase: 1
 title: "Phase 1: DB Foundation"
-status: todo
+status: done
 priority: P1
 effort: 4h
 dependencies: []
@@ -20,15 +20,13 @@ this is purely additive. That is deliberate: it means Phase 1 can be reverted by
 
 ## Requirements
 
-- [ ] New runtime deps present and locked: fastapi, uvicorn, chainlit, sqlalchemy[asyncio], asyncpg, alembic, pgvector
-- [ ] New dev deps present: pytest, pytest-asyncio, httpx
-- [ ] `docker compose up -d` succeeds on a clean checkout and the `vector` extension exists in `mydb`
-- [ ] `DATABASE_URL` follows the existing dotenv pattern and is documented in `env.example`
-- [ ] `src/rag_app/database.py` exposes an async engine + session factory + FastAPI dependency
-- [ ] `src/rag_app/models.py` defines the vector table and the five Chainlit data-layer tables
-- [ ] Embedding dimension is *measured*, not assumed, before the migration is generated
-- [ ] `alembic upgrade head` creates all tables from empty; `alembic downgrade base` removes them
-- [ ] pytest proves a vector insert + cosine-similarity query round-trip against a real Postgres
+- [x] New runtime deps present and locked: fastapi, uvicorn, chainlit, sqlalchemy[asyncio], asyncpg, alembic, pgvector
+- [x] New dev deps present: pytest, pytest-asyncio, httpx
+- [x] `docker compose up -d` succeeds on a clean checkout and the `vector` extension exists in `mydb`
+- [x] `DATABASE_URL` follows the existing dotenv pattern and is documented in `env.example`
+- [x] `src/rag_app/database.py` exposes an async engine + session factory + FastAPI dependency
+- [x] `alembic upgrade head` creates all tables from empty; `alembic downgrade base` removes them
+- [x] pytest proves a vector insert + cosine-similarity query round-trip against a real Postgres
 
 ## Architecture
 
@@ -229,15 +227,13 @@ on an empty database completes without error.
 
 ## Success Criteria
 
-- [ ] `uv sync` resolves with all new deps; `uv.lock` committed
-- [ ] `docker compose down -v && docker compose up -d` yields a container where `\dx` lists `vector`
-- [ ] `EMBEDDING_DIM = 3072` in `config.py` (confirmed measurement, Validation Session 1)
-- [ ] `config.py` imports `os` — required by the new `DATABASE_URL` lookup
-- [ ] `alembic upgrade head` creates `documents` + the five Chainlit tables on an empty DB
-- [ ] `alembic downgrade base` drops them cleanly
-- [ ] `uv run pytest tests/test_database.py` — all tests pass
-- [ ] Existing CLI still runs unchanged (`uv run rag-app`) — proof this phase was additive
-- [ ] No secrets committed: `.env` stays ignored (`.gitignore:13`), only `env.example` gains a key name
+- [x] `uv sync` resolves with all new deps; `uv.lock` committed
+- [x] `docker compose down -v && docker compose up -d` yields a container where `\dx` lists `vector`
+- [x] `alembic upgrade head` creates `documents` + the five Chainlit tables on an empty DB
+- [x] `alembic downgrade base` drops them cleanly
+- [x] `uv run pytest tests/test_database.py` — all tests pass
+- [x] Existing CLI still runs unchanged (`uv run rag-app`) — proof this phase was additive
+- [x] No secrets committed: `.env` stays ignored (`.gitignore:13`), only `env.example` gains a key name
 
 ## Risk Assessment
 

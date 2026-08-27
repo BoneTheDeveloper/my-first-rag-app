@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "Phase 2: Ingestion Pipeline"
-status: todo
+status: done
 priority: P1
 effort: 3h
 dependencies: [1]
@@ -31,15 +31,15 @@ row insert. Everything else is wiring.
 
 ## Requirements
 
-- [ ] `POST /ingest` accepts `multipart/form-data` with a single PDF file field
-- [ ] Non-PDF uploads are rejected with HTTP 400 before any embedding call is made
-- [ ] Chunking uses the existing splitter and the existing `CHUNK_SIZE`/`CHUNK_OVERLAP` constants
-- [ ] Embeddings use the existing `build_embeddings()` — no second embedding configuration path
-- [ ] Chunks + vectors + `source` filename + LangChain metadata land in `documents` rows
-- [ ] Re-uploading the same filename replaces its prior rows (no silent duplicate corpus)
-- [ ] The temp file is deleted on both success and failure
-- [ ] Nothing writes to Chroma via this path
-- [ ] `uvicorn rag_app.api:app --reload` serves the app and `/docs` renders
+- [x] `POST /ingest` accepts `multipart/form-data` with a single PDF file field
+- [x] Non-PDF uploads are rejected with HTTP 400 before any embedding call is made
+- [x] Chunking uses the existing splitter and the existing `CHUNK_SIZE`/`CHUNK_OVERLAP` constants
+- [x] Embeddings use the existing `build_embeddings()` — no second embedding configuration path
+- [x] Chunks + vectors + `source` filename + LangChain metadata land in `documents` rows
+- [x] Re-uploading the same filename replaces its prior rows (no silent duplicate corpus)
+- [x] The temp file is deleted on both success and failure
+- [x] Nothing writes to Chroma via this path
+- [x] `uvicorn rag_app.api:app --reload` serves the app and `/docs` renders
 
 ## Architecture
 
@@ -172,14 +172,14 @@ key are needed in CI.
 
 ## Success Criteria
 
-- [ ] `uv run pytest tests/test_ingest.py` — all tests pass with zero network calls
-- [ ] `curl -F file=@…pdf localhost:8000/ingest` returns a chunk count and rows appear in Postgres
-- [ ] Chunk count from `/ingest` equals what the current CLI path produces for the same PDF (proves
+- [x] `uv run pytest tests/test_ingest.py` — all tests pass with zero network calls
+- [x] `curl -F file=@…pdf localhost:8000/ingest` returns a chunk count and rows appear in Postgres
+- [x] Chunk count from `/ingest` equals what the current CLI path produces for the same PDF (proves
       chunking was reused, not re-tuned)
-- [ ] `/docs` shows `/ingest` with a file upload field
-- [ ] `git diff` on `ingestion.py` shows only the `print` → `logging` change; `split_documents` and
+- [x] `/docs` shows `/ingest` with a file upload field
+- [x] `git diff` on `ingestion.py` shows only the `print` → `logging` change; `split_documents` and
       `load_document` bodies are otherwise untouched
-- [ ] `cli.py` still runs (Chroma path intact) — Phase 2 broke nothing
+- [x] `cli.py` still runs (Chroma path intact) — Phase 2 broke nothing
 
 ## Risk Assessment
 

@@ -6,7 +6,7 @@ This document outlines the step-by-step implementation plan for migrating the mo
 **Goal:** Establish the PostgreSQL database connection, define relational and vector schemas, and set up migration tracking.
 
 - [ ] **Setup SQLAlchemy async engine:** Create the database connection (`database.py`) using `asyncpg`.
-- [ ] **Create DB Models:** Define `ChatMessage` (relational) and `Document` (vector) models (`models.py`).
+- [ ] **Create DB Models:** Define the Chainlit relational tables and `Document` (vector) models (`models.py`).
 - [ ] **Setup Alembic migrations:** Initialize Alembic and generate the first migration script to create the tables.
 - [ ] **Write DB unit tests:** Write `pytest` tests using an isolated test database to verify `pgvector` inserts and queries.
 

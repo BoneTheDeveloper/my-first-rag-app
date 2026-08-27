@@ -14,6 +14,22 @@ uv sync
 GOOGLE_API_KEY=your_api_key_here
 ```
 
+## Database Setup & Migrations
+
+This project uses PostgreSQL with `pgvector` hosted via Docker, and Alembic for schema migrations.
+
+1. Start the database container:
+```bash
+docker compose up -d
+```
+
+2. Run the database migrations to create the tables:
+```bash
+uv run alembic upgrade head
+```
+
+*(If you ever need to wipe the database clean and start over, you can run `docker compose down -v` followed by the two commands above).*
+
 ## Run
 
 ```bash

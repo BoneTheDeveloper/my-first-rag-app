@@ -14,3 +14,6 @@ wheels/
 
 #db
 chroma_db
+
+#test
+.pytest_cache

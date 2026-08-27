@@ -2,7 +2,6 @@ services:
   db:
     # Use the official pgvector image (using pg16 as it's the current highly stable standard)
     image: pgvector/pgvector:pg16
-    container_name: my_postgres_db
     ports:
       - "5432:5432"
     environment:
