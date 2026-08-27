@@ -4,8 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from langchain_core.embeddings import Embeddings
 from langchain_core.documents import Document as LCDocument
 
-from rag_app.models import Document as DocumentRow
-from rag_app.ingestion import load_document, split_documents
+from rag_app.infra.models import Document as DocumentRow
+from rag_app.ingestion.loaders import load_document, split_documents
 
 
 async def ingest_pdf(

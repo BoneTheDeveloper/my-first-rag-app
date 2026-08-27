@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP, Boolean
 
-from rag_app.config import EMBEDDING_DIM
+from rag_app.config.settings import EMBEDDING_DIM
 
 
 class Base(DeclarativeBase):

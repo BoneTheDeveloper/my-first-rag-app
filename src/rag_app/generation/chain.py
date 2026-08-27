@@ -7,7 +7,7 @@ from langchain_core.runnables import Runnable, RunnablePassthrough
 from langchain_core.vectorstores import VectorStoreRetriever
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-from rag_app.config import LLM_MODEL, LLM_TEMPERATURE
+from rag_app.config.settings import LLM_MODEL, LLM_TEMPERATURE
 
 
 def build_llm() -> BaseChatModel:

@@ -3,8 +3,8 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import select
 
-from rag_app.config import EMBEDDING_DIM, PERSIST_DIRECTORY
-from rag_app.models import Document
+from rag_app.config.settings import EMBEDDING_DIM, PERSIST_DIRECTORY
+from rag_app.infra.models import Document
 
 
 @pytest.fixture
@@ -52,8 +52,8 @@ async def test_ingest_happy_path(client, sample_pdf, mock_embeddings, db_session
     
     # We need to mock load_document/split_documents too because our dummy PDF is invalid
     # for PyPDFLoader to actually parse.
-    with patch("rag_app.ingest_service.load_document") as mock_load, \
-         patch("rag_app.ingest_service.split_documents") as mock_split:
+    with patch("rag_app.ingestion.service.load_document") as mock_load, \
+         patch("rag_app.ingestion.service.split_documents") as mock_split:
         
         from langchain_core.documents import Document as LCDocument
         dummy_docs = [
@@ -95,8 +95,8 @@ async def test_ingest_reupload_replaces_rows(client, sample_pdf, mock_embeddings
     db_session.add(doc)
     await db_session.commit()
     
-    with patch("rag_app.ingest_service.load_document") as mock_load, \
-         patch("rag_app.ingest_service.split_documents") as mock_split:
+    with patch("rag_app.ingestion.service.load_document") as mock_load, \
+         patch("rag_app.ingestion.service.split_documents") as mock_split:
         from langchain_core.documents import Document as LCDocument
         dummy_docs = [LCDocument(page_content="new chunk", metadata={})]
         mock_split.return_value = dummy_docs
@@ -121,8 +121,8 @@ async def test_temp_file_cleaned_up_on_failure(client, sample_pdf, mock_embeddin
     import tempfile
     temp_dir_before = set(os.listdir(tempfile.gettempdir()))
     
-    with patch("rag_app.ingest_service.load_document") as mock_load, \
-         patch("rag_app.ingest_service.split_documents") as mock_split:
+    with patch("rag_app.ingestion.service.load_document") as mock_load, \
+         patch("rag_app.ingestion.service.split_documents") as mock_split:
         from langchain_core.documents import Document as LCDocument
         mock_split.return_value = [LCDocument(page_content="fail_chunk")]
         
@@ -150,8 +150,8 @@ async def test_ingest_does_not_write_chroma(client, sample_pdf, mock_embeddings,
     else:
         mtime_before = None
         
-    with patch("rag_app.ingest_service.load_document") as mock_load, \
-         patch("rag_app.ingest_service.split_documents") as mock_split:
+    with patch("rag_app.ingestion.service.load_document") as mock_load, \
+         patch("rag_app.ingestion.service.split_documents") as mock_split:
         from langchain_core.documents import Document as LCDocument
         dummy_docs = [LCDocument(page_content="chunk", metadata={})]
         mock_split.return_value = dummy_docs

@@ -5,7 +5,7 @@ from langchain_core.documents import Document
 from langchain_core.vectorstores import VectorStoreRetriever
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
-from rag_app.config import EMBEDDING_MODEL, PERSIST_DIRECTORY, RETRIEVER_K
+from rag_app.config.settings import EMBEDDING_MODEL, PERSIST_DIRECTORY, RETRIEVER_K
 
 
 def build_embeddings() -> GoogleGenerativeAIEmbeddings:

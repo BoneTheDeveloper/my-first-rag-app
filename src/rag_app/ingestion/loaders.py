@@ -6,7 +6,7 @@ from langchain_community.document_loaders import PyPDFLoader
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from rag_app.config import CHUNK_OVERLAP, CHUNK_SIZE, PDF_PATH
+from rag_app.config.settings import CHUNK_OVERLAP, CHUNK_SIZE, PDF_PATH
 
 
 def load_document(pdf_path: str = PDF_PATH) -> list[Document]:

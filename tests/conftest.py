@@ -6,8 +6,8 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.sql import text
 
-from rag_app.models import Base
-from rag_app.config import DATABASE_URL
+from rag_app.infra.models import Base
+from rag_app.config.settings import DATABASE_URL
 
 # Compute test database URL by replacing 'mydb' with 'mydb_test'
 TEST_DATABASE_URL = DATABASE_URL.replace("/mydb", "/mydb_test")
@@ -76,8 +76,8 @@ async def db_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
 async def client(db_session):
     """AsyncClient that uses the test database."""
     from httpx import AsyncClient, ASGITransport
-    from rag_app.api import app
-    from rag_app.database import get_session
+    from rag_app.api.routes import app
+    from rag_app.infra.database import get_session
 
     def override_get_session():
         yield db_session

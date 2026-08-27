@@ -1,10 +1,10 @@
 """Chat with your PDF in a continuous loop — the app's CLI entry point."""
 
 from rag_app import config  # noqa: F401  (ensures load_dotenv() runs before any client init)
-from rag_app.chain import build_llm, build_rag_chain, extract_answer
-from rag_app.ingestion import load_document, split_documents
-from rag_app.prompts import build_rag_prompt
-from rag_app.vectorstore import build_embeddings, build_vector_db, get_retriever
+from rag_app.generation.chain import build_llm, build_rag_chain, extract_answer
+from rag_app.ingestion.loaders import load_document, split_documents
+from rag_app.generation.prompts import build_rag_prompt
+from rag_app.retrieval.vectorstore import build_embeddings, build_vector_db, get_retriever
 
 
 def main() -> None:

@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from rag_app.config import DATABASE_URL
+from rag_app.config.settings import DATABASE_URL
 
 # pool_pre_ping avoids handing out connections the DB closed while idle — common
 # when the compose container is restarted between requests during development.

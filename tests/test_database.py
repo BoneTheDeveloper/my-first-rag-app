@@ -2,8 +2,8 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError, StatementError
 
-from rag_app.config import EMBEDDING_DIM
-from rag_app.models import Document
+from rag_app.config.settings import EMBEDDING_DIM
+from rag_app.infra.models import Document
 
 
 @pytest.mark.asyncio

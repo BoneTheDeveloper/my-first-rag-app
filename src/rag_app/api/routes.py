@@ -3,10 +3,10 @@ import tempfile
 from fastapi import FastAPI, UploadFile, File, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import rag_app.config  # This triggers load_dotenv() before any Google client is created
-from rag_app.database import get_session
-from rag_app.vectorstore import build_embeddings
-from rag_app.ingest_service import ingest_pdf
+import rag_app.config.settings  # This triggers load_dotenv() before any Google client is created
+from rag_app.infra.database import get_session
+from rag_app.retrieval.vectorstore import build_embeddings
+from rag_app.ingestion.service import ingest_pdf
 
 app = FastAPI(title="RAG App")
 
