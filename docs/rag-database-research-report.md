@@ -67,10 +67,15 @@ from sqlalchemy import select
 # Use asyncpg for FastAPI
 engine = create_async_engine("postgresql+asyncpg://user:pass@localhost/db")
 
+
 async def search_similar_documents(query_embedding: list[float], limit: int = 5):
     async with AsyncSession(engine) as session:
         # Cosine distance: document.embedding <=> query_embedding
-        stmt = select(Document).order_by(Document.embedding.cosine_distance(query_embedding)).limit(limit)
+        stmt = (
+            select(Document)
+            .order_by(Document.embedding.cosine_distance(query_embedding))
+            .limit(limit)
+        )
         result = await session.execute(stmt)
         return result.scalars().all()
 ```
@@ -78,6 +83,7 @@ async def search_similar_documents(query_embedding: list[float], limit: int = 5)
 **Chainlit Data Layer Hook:**
 ```python
 import chainlit as cl
+
 
 @cl.on_chat_resume
 async def on_chat_resume(thread: cl.ThreadDict):

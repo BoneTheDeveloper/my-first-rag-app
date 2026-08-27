@@ -15,7 +15,6 @@ CHUNK_SIZE = 500
 CHUNK_OVERLAP = 50
 
 # Vector store
-PERSIST_DIRECTORY = "./chroma_db"
 EMBEDDING_MODEL = "gemini-embedding-001"
 
 # Output width of EMBEDDING_MODEL. Measured against the live API, not assumed:

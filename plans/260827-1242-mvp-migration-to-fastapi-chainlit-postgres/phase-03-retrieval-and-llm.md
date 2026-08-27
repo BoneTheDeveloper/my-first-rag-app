@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Phase 3: Retrieval and LLM"
-status: todo
+status: done
 priority: P1
 effort: 3h
 dependencies: [2]
@@ -20,21 +20,21 @@ Exactly one function is retired:
 
 | Existing code | Fate | Detail |
 |---|---|---|
-| `prompts.RAG_TEMPLATE` + `build_rag_prompt()` (`src/rag_app/prompts.py:6-20`) | **unchanged** | same `{context}` / `{question}` variables |
-| `chain.build_llm()` (`src/rag_app/chain.py:13-15`) | **unchanged** | same `ChatGoogleGenerativeAI(LLM_MODEL, LLM_TEMPERATURE)` |
-| `chain.format_docs()` (`src/rag_app/chain.py:18-20`) | **unchanged** | it only reads `doc.page_content`; retrieval hands it LangChain `Document` objects wrapped from DB rows, so its signature and body stay as-is |
-| `chain.extract_answer()` (`src/rag_app/chain.py:34-38`) | **unchanged** | Gemini's list-of-content-blocks handling is still needed |
-| `chain.build_rag_chain()` (`src/rag_app/chain.py:23-31`) | **RETIRED — the only real code change** | its `{"context": retriever \| format_docs, ...}` branch is typed to `VectorStoreRetriever` (`chain.py:7,24`) and cannot accept a raw SQL result. Replaced by `build_answer_chain(prompt, llm) -> prompt \| llm`, invoked with a pre-built `{"context", "question"}` dict |
-| `config.RETRIEVER_K = 2` (`src/rag_app/config.py:20`) | **reused** | now the SQL `LIMIT`, same value, same meaning |
-| `vectorstore.get_retriever()` (`src/rag_app/vectorstore.py:25-27`) | **deleted** | Chroma-specific; superseded by the SQL query |
-| `vectorstore.build_vector_db()` (`src/rag_app/vectorstore.py:15-22`) | **deleted** | nothing writes Chroma after Phase 2 |
-| `vectorstore.build_embeddings()` (`src/rag_app/vectorstore.py:11-12`) | **kept** | still the single embedding entry point, now shared by ingest and query |
-| `config.PERSIST_DIRECTORY` (`src/rag_app/config.py:16`) | **deleted** | last reference goes with the two functions above |
+| `prompts.RAG_TEMPLATE` + `build_rag_prompt()` (`src/rag_app/generation/prompts.py`) | **unchanged** | same `{context}` / `{question}` variables |
+| `chain.build_llm()` (`src/rag_app/generation/chain.py`) | **unchanged** | same `ChatGoogleGenerativeAI(LLM_MODEL, LLM_TEMPERATURE)` |
+| `chain.format_docs()` (`src/rag_app/generation/chain.py`) | **unchanged** | it only reads `doc.page_content`; retrieval hands it LangChain `Document` objects wrapped from DB rows, so its signature and body stay as-is |
+| `chain.extract_answer()` (`src/rag_app/generation/chain.py`) | **unchanged** | Gemini's list-of-content-blocks handling is still needed |
+| `chain.build_rag_chain()` (`src/rag_app/generation/chain.py`) | **RETIRED — the only real code change** | its `{"context": retriever \| format_docs, ...}` branch is typed to `VectorStoreRetriever` (`chain.py:7,24`) and cannot accept a raw SQL result. Replaced by `build_answer_chain(prompt, llm) -> prompt \| llm`, invoked with a pre-built `{"context", "question"}` dict |
+| `config.RETRIEVER_K = 2` (`src/rag_app/config/settings.py`) | **reused** | now the SQL `LIMIT`, same value, same meaning |
+| `vectorstore.get_retriever()` (`src/rag_app/retrieval/vectorstore.py`) | **deleted** | Chroma-specific; superseded by the SQL query |
+| `vectorstore.build_vector_db()` (`src/rag_app/retrieval/vectorstore.py`) | **deleted** | nothing writes Chroma after Phase 2 |
+| `vectorstore.build_embeddings()` (`src/rag_app/retrieval/vectorstore.py`) | **kept** | still the single embedding entry point, now shared by ingest and query |
+| `config.PERSIST_DIRECTORY` (`src/rag_app/config/settings.py`) | **deleted** | last reference goes with the two functions above |
 
 Net: `vectorstore.py` shrinks to just `build_embeddings()`, and `chain.py` loses one function and
 gains a simpler one.
 
-**Precondition:** `LLM_MODEL = "gemini-3.5-flash"` (`src/rag_app/config.py:23`) was **verified working**
+**Precondition:** `LLM_MODEL = "gemini-3.5-flash"` (`src/rag_app/config/settings.py`) was **verified working**
 by a live smoke call in Validation Session 1 — plan.md Q#1 is resolved, and the constant carries
 forward unchanged. Step 1 below is retained as a cheap pre-flight regression check (it proves the API
 key and model still work *before* new retrieval code can be blamed), not as an open question.
@@ -96,24 +96,24 @@ no column-type change and no re-ingest:
 
 ### Module layout
 
-- `src/rag_app/retrieval.py` — new. `search_similar(question, session, k)` and
+- `src/rag_app/retrieval/retriever.py` — new. `search_similar(question, session, k)` and
   `answer_question(question, session) -> AnswerResult`. Phase 4's `cli.py` and the `/chat` route both
   call `answer_question`, so the RAG path is single-sourced (DRY).
-- `src/rag_app/api.py` — extended with the `/chat` route. Same file as Phase 2; sequential phases mean
+- `src/rag_app/api/routes.py` — extended with the `/chat` route. Same file as Phase 2; sequential phases mean
   no edit contention.
 
 ## Related Code Files
 
 **Create**
-- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/retrieval.py`
+- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/retrieval/retriever.py`
 - `/home/luc/orca/workspaces/my-rag-project/puffin/tests/test_chat.py`
 
 **Modify**
-- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/api.py` — add `/chat` + Pydantic request/response models
-- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/chain.py` — remove `build_rag_chain` (lines 23-31) and its now-unused `VectorStoreRetriever`/`RunnablePassthrough` imports (lines 6-7); add `build_answer_chain(prompt, llm)`
-- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/vectorstore.py` — remove `build_vector_db`, `get_retriever`, and the `Chroma`/`VectorStoreRetriever` imports (lines 3, 5)
-- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/config.py` — remove `PERSIST_DIRECTORY` (line 16)
-- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/cli.py` — minimal edit only to keep imports valid after the deletions above (full rewrite is Phase 4)
+- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/api/routes.py` — add `/chat` + Pydantic request/response models
+- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/generation/chain.py` — remove `build_rag_chain` (lines 23-31) and its now-unused `VectorStoreRetriever`/`RunnablePassthrough` imports (lines 6-7); add `build_answer_chain(prompt, llm)`
+- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/retrieval/vectorstore.py` — remove `build_vector_db`, `get_retriever`, and the `Chroma`/`VectorStoreRetriever` imports (lines 3, 5)
+- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/config/settings.py` — remove `PERSIST_DIRECTORY` (line 16)
+- `/home/luc/orca/workspaces/my-rag-project/puffin/src/rag_app/api/cli.py` — minimal edit only to keep imports valid after the deletions above (full rewrite is Phase 4)
 
 **Delete**
 - No files deleted. `chroma_db/` and the `chromadb`/`langchain-chroma` dependencies are removed in
@@ -126,7 +126,7 @@ no column-type change and no re-ingest:
    Session 1, so this is a regression check on the API key and model availability, not a model-id
    investigation. If it now fails, **stop and report** — do not guess a replacement id.
 
-2. **Create `src/rag_app/retrieval.py`.**
+2. **Create `src/rag_app/retrieval/retriever.py`.**
    - `async def search_similar(question, session, k=RETRIEVER_K) -> list[LCDocument]`:
      `aembed_query` → `select(DocumentRow).order_by(DocumentRow.embedding.cosine_distance(v)).limit(k)`
      → wrap rows as `LCDocument(page_content=row.content, metadata=row.doc_metadata or {})`.
@@ -192,7 +192,7 @@ Regression: `uv run pytest tests/` — Phase 1 and 2 suites still green.
 - [ ] `grep -rn "chroma" src/` returns hits only in `pyproject.toml`-adjacent leftovers, never in the
       `/chat` code path
 - [ ] `ruff check` clean — no unused imports left by the `chain.py`/`vectorstore.py` trims
-- [ ] `git diff src/rag_app/chain.py` shows `build_llm`, `format_docs`, `extract_answer` untouched
+- [ ] `git diff src/rag_app/generation/chain.py` shows `build_llm`, `format_docs`, `extract_answer` untouched
 - [ ] Manual answer quality is comparable to the pre-migration CLI on the same question
 - [ ] `uv run rag-app` still starts (Step 5's minimal patch held)
 

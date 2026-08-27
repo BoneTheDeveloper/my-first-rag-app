@@ -160,6 +160,7 @@ a mocked DB would prove nothing.
    Validation Session 1 (2026-08-27) ran this probe against the live API and got **3072**:
    ```python
    from rag_app.vectorstore import build_embeddings
+
    print(len(build_embeddings().embed_query("dimension probe")))
    ```
    `EMBEDDING_DIM = 3072` is a confirmed value, not a guess. Full 3072 was chosen deliberately

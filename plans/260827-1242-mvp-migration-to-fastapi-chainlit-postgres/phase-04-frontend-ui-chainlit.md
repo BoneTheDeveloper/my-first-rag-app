@@ -13,7 +13,7 @@ dependencies: [3]
 
 Put a Chainlit chat UI in front of the Phase 3 `/chat` endpoint, persist threads to the Chainlit
 tables created in Phase 1, restore prior conversations via `@cl.on_chat_resume`, and make the browser
-the primary entry point instead of the terminal loop at `src/rag_app/cli.py:25-38`.
+the primary entry point instead of the terminal loop at `src/rag_app/api/cli.py:25-38`.
 
 This phase also performs the migration's final cleanup: Chroma comes out of the tree — gated on
 plan.md Unresolved Q#3, which must be confirmed with the user before the Delete list is executed.
@@ -32,7 +32,7 @@ covered; the resume behavior spans a browser session and is verified by hand.
 - [ ] Threads and messages are written to the `threads`/`steps` tables from Phase 1
 - [ ] The thread history sidebar lists prior threads (returns 401 without AD-5's login)
 - [ ] `@cl.on_chat_resume` restores a prior thread's message history after a browser refresh
-- [ ] `cli.py` no longer owns the RAG pipeline; it calls the same service `/chat` uses
+- [ ] `api/cli.py` no longer owns the RAG pipeline; it calls the same service `/chat` uses
 - [ ] `README.md` documents the new run sequence (compose → alembic → uvicorn → chainlit)
 - [ ] Chroma removal decision executed per the user's answer to Unresolved Q#3
 
@@ -114,16 +114,16 @@ Upload path: cl.AskFileMessage / message attachment -> httpx POST /ingest (multi
 
 Step J is a complete-response send, not token streaming — documented Non-Goal in plan.md.
 
-### `cli.py` disposition — repurposed (plan.md AD-3)
+### `api/cli.py` disposition — repurposed (plan.md AD-3)
 
 Rewritten as a thin debug client: it keeps the `while True` / `exit`/`quit` loop shape from
-`cli.py:25-38` but replaces the ingest+Chroma bootstrap (`cli.py:11-20`) with a direct
+`cli.py:25-38` but replaces the ingest+Chroma bootstrap (`api/cli.py:11-20`) with a direct
 `asyncio.run(answer_question(q, session))` call into Phase 3's service. Justification: the RAG path
 stays single-sourced (no duplicated logic to drift), `[project.scripts] rag-app` at
 `pyproject.toml:21-22` keeps working, and a browser-free smoke path survives for debugging. It is no
 longer the primary entry point — the README leads with Chainlit.
 
-The trade-off being accepted: `cli.py` now requires a running Postgres, so the fully-offline workflow
+The trade-off being accepted: `api/cli.py` now requires a running Postgres, so the fully-offline workflow
 the Chroma version allowed is given up. That is the substance of Unresolved Q#3.
 
 ## Related Code Files
@@ -150,14 +150,14 @@ the Chroma version allowed is given up. That is the substance of Unresolved Q#3.
 ## Implementation Steps
 
 1. **Confirm Unresolved Q#3 with the user before touching the Delete list.** Present the recommendation
-   (repurpose `cli.py`, delete Chroma) and the trade-off (loss of the offline path). Everything else in
+   (repurpose `api/cli.py`, delete Chroma) and the trade-off (loss of the offline path). Everything else in
    this phase proceeds regardless of the answer.
 
 2. **Scaffold the Chainlit app.** Create `chainlit_app.py` at the repo root with `@cl.on_chat_start`
    sending a short welcome that states the two supported actions (attach a PDF, ask a question).
    Run `chainlit run chainlit_app.py -w` once to let it generate `.chainlit/` and `chainlit.md`.
 
-3. **Add `API_BASE_URL`** to `config.py` (default `http://localhost:8001`) and `env.example`, following
+3. **Add `API_BASE_URL`** to `config/settings.py` (default `http://localhost:8001`) and `env.example`, following
    the existing dotenv constant pattern. Create one module-level `httpx.AsyncClient` in
    `chainlit_app.py` rather than per message.
 
@@ -176,7 +176,7 @@ the Chroma version allowed is given up. That is the substance of Unresolved Q#3.
 6b. **Register the single-user password auth callback and set `CHAINLIT_AUTH_SECRET`** (plan.md AD-5).
    Without this the sidebar and resume return 401 and Step 7 / the E2E gate cannot pass — do this
    before attempting resume, not after debugging a 401. Add `APP_USERNAME` / `APP_PASSWORD` to
-   `config.py` and `env.example` (names only, no values committed); generate the secret with
+   `config/settings.py` and `env.example` (names only, no values committed); generate the secret with
    `chainlit create-secret` and keep it in the local `.env` only.
 
 7. **Implement `@cl.on_chat_resume(thread)`.** Chainlit re-renders stored steps automatically; this
@@ -189,7 +189,7 @@ the Chroma version allowed is given up. That is the substance of Unresolved Q#3.
    `models.py` plus a new Alembic migration — do not patch Chainlit. This is the moment Phase 1's AD-1
    assumption is actually proven.
 
-9. **Rewrite `cli.py`** per the Architecture section: keep the loop and exit handling, call
+9. **Rewrite `api/cli.py`** per the Architecture section: keep the loop and exit handling, call
    `answer_question` through an `AsyncSessionLocal` session, drop all ingest/Chroma bootstrap. Add a
    docstring saying it is a debug client, not the primary entry point.
 
@@ -203,7 +203,7 @@ the Chroma version allowed is given up. That is the substance of Unresolved Q#3.
     docker compose up -d
     uv sync
     uv run alembic upgrade head
-    uv run uvicorn rag_app.api:app --port 8001   # terminal 1
+    uv run uvicorn rag_app.api.routes:app --port 8001   # terminal 1
     uv run chainlit run chainlit_app.py          # terminal 2
     ```
     Document all required env vars — `GOOGLE_API_KEY`, `DATABASE_URL`, `APP_USERNAME`, `APP_PASSWORD`,
@@ -261,7 +261,7 @@ Record the outcome of steps 7 and 9 in the plan's completion note.
 - [ ] Manual E2E steps 1-9 complete, with step 7 (resume with intact history, no duplicates) verified
 - [ ] `steps` and `threads` tables contain rows after a UI conversation
 - [ ] README's run sequence works verbatim on a clean clone + clean volume
-- [ ] `cli.py` contains no Chroma import and no ingest bootstrap; `uv run rag-app` still works
+- [ ] `api/cli.py` contains no Chroma import and no ingest bootstrap; `uv run rag-app` still works
 - [ ] Q#3 answered and its consequence executed (Chroma removed, or explicitly retained with a note)
 - [ ] `ruff check` clean
 - [ ] All 16 `docs/project-roadmap.md` checklist items are satisfied
@@ -284,7 +284,7 @@ Record the outcome of steps 7 and 9 in the plan's completion note.
 ## Rollback
 
 Delete `chainlit_app.py`, `chainlit.md`, `.chainlit/`, `tests/test_chainlit_app.py`; `git checkout`
-`cli.py`, `README.md`, `config.py`, `pyproject.toml`. If Chroma was removed in Step 10, restore it with
+`api/cli.py`, `README.md`, `config/settings.py`, `pyproject.toml`. If Chroma was removed in Step 10, restore it with
 `git checkout` on `pyproject.toml` + `uv sync` (the `chroma_db/` directory is a derived artifact — one
 re-ingest rebuilds it). The FastAPI backend from Phases 2-3 keeps working headlessly and via the
 debug CLI, so a Phase 4 rollback leaves a functional, if UI-less, system.

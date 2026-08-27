@@ -1,13 +1,11 @@
-import asyncio
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
-import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.sql import text
 
-from rag_app.infra.models import Base
 from rag_app.config.settings import DATABASE_URL
+from rag_app.infra.models import Base
 
 # Compute test database URL by replacing 'mydb' with 'mydb_test'
 TEST_DATABASE_URL = DATABASE_URL.replace("/mydb", "/mydb_test")
@@ -59,14 +57,12 @@ async def db_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
     """Yields a database session that rolls back after each test."""
     connection = await test_engine.connect()
     transaction = await connection.begin()
-    
-    SessionLocal = async_sessionmaker(
-        bind=connection, expire_on_commit=False, class_=AsyncSession
-    )
+
+    SessionLocal = async_sessionmaker(bind=connection, expire_on_commit=False, class_=AsyncSession)
     session = SessionLocal()
-    
+
     yield session
-    
+
     await session.close()
     await transaction.rollback()
     await connection.close()
@@ -75,7 +71,8 @@ async def db_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
 @pytest_asyncio.fixture
 async def client(db_session):
     """AsyncClient that uses the test database."""
-    from httpx import AsyncClient, ASGITransport
+    from httpx import ASGITransport, AsyncClient
+
     from rag_app.api.routes import app
     from rag_app.infra.database import get_session
 
@@ -83,6 +80,8 @@ async def client(db_session):
         yield db_session
 
     app.dependency_overrides[get_session] = override_get_session
-    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test") as ac:
+    async with AsyncClient(
+        transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test"
+    ) as ac:
         yield ac
     app.dependency_overrides.clear()
